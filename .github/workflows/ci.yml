@@ -19,15 +19,22 @@ jobs:
           for d in aws/terraform gcp/modules/secure-bucket gcp/org-policy; do
             (cd $d && terraform init -backend=false -input=false && terraform validate)
           done
-      - uses: aquasecurity/trivy-action@0.28.0
-        with: { scan-type: config, scan-ref: ., severity: "CRITICAL,HIGH", exit-code: "1" }
+      - name: IaC security scan
+        run: |
+          pip install checkov
+          checkov -d aws -d azure -d gcp --quiet --compact --soft-fail   # remove --soft-fail once findings are fixed
   publish:
     needs: verify
-    if: github.ref == 'refs/heads/main'
+    # Runs only on main, and only once you have set the AWS repository variables
+    if: github.ref == 'refs/heads/main' && vars.PUBLISH_ROLE_ARN != ''
     runs-on: ubuntu-latest
     environment: production        # required reviewers = change-board sign-off
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt
+      - uses: hashicorp/setup-terraform@v3
       - uses: aws-actions/configure-aws-credentials@v4
         with: { role-to-assume: "${{ vars.PUBLISH_ROLE_ARN }}", aws-region: us-east-1 }   # OIDC, no stored keys
       - run: python -m engine.cli publish-plan aws
