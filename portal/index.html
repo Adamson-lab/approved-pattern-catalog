@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Approved-Pattern Catalog: Request Desk</title>
+<style>
+:root{--paper:#eef0ec;--card:#fbfbf8;--ink:#1d2a2e;--mute:#5d6b6f;--line:#cfd5d0;--teal:#0f4c5c;--ok:#1e7b4f;--bad:#b3261e;--wait:#a86a00;
+--okbg:#e3f1e9;--badbg:#f8e4e2;--waitbg:#f7ecd5}
+@media (prefers-color-scheme:dark){:root{--paper:#161d1f;--card:#1e282b;--ink:#e6ebe8;--mute:#9fb0b3;--line:#35444a;--teal:#6cc3d6;--ok:#6fd19b;--bad:#ff8a80;--wait:#f0b45a;--okbg:#17332a;--badbg:#3a1f1d;--waitbg:#3a2e14}}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif}
+header{padding:28px 32px 18px;border-bottom:2px solid var(--teal)}h1{font:600 26px/1.2 Georgia,"Source Serif 4",serif;margin:0}
+header p{margin:4px 0 0;color:var(--mute);max-width:70ch}
+main{display:grid;grid-template-columns:minmax(300px,1fr) minmax(300px,1fr);gap:24px;padding:24px 32px;max-width:1280px}
+@media(max-width:860px){main{grid-template-columns:1fr;padding:16px}}
+section{background:var(--card);border:1px solid var(--line);padding:20px}
+h2{font:600 17px Georgia,serif;margin:0 0 14px}
+label{display:block;margin:12px 0 4px;font-weight:600;font-size:13px}
+input,select{width:100%;padding:8px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:inherit}
+input:focus,select:focus,button:focus{outline:3px solid var(--teal);outline-offset:1px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}.hint{font-size:12px;color:var(--mute)}
+.verdict{padding:16px;border-left:8px solid;margin-bottom:14px}
+.ALLOW{background:var(--okbg);border-color:var(--ok)}.DENY{background:var(--badbg);border-color:var(--bad)}.NEEDS_APPROVAL{background:var(--waitbg);border-color:var(--wait)}
+.verdict b{font:600 22px Georgia,serif}ul{margin:8px 0 0;padding-left:18px}
+button{padding:10px 16px;border:0;background:var(--teal);color:var(--paper);font:600 14px inherit;cursor:pointer}
+button.alt{background:transparent;color:var(--teal);border:1px solid var(--teal)}
+button:disabled{opacity:.4;cursor:not-allowed}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+code{font:12px ui-monospace,monospace}.wide{grid-column:1/-1}.chips span{display:inline-block;border:1px solid var(--line);padding:1px 8px;margin:2px 4px 2px 0;font-size:12px}
+.toggle{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}
+</style></head><body>
+<header><h1>Approved-Pattern Catalog: Request Desk</h1>
+<p>Pick a pattern, fill the form, and watch policy decide in real time. Every submission is written to a hash-chained ledger an auditor can verify.</p></header>
+<main>
+<section aria-labelledby="f"><h2 id="f">Request infrastructure</h2>
+ <div class="row"><div><label for="product">Pattern</label><select id="product"></select></div>
+ <div><label for="cloud">Cloud</label><select id="cloud"><option>aws</option><option>azure</option><option>gcp</option></select></div></div>
+ <div id="params"></div>
+ <h2 style="margin-top:20px">Required tags</h2>
+ <div class="row"><div><label for="t-cost-center">cost-center</label><input id="t-cost-center" value="CC-4411"></div>
+ <div><label for="t-app-id">app-id</label><input id="t-app-id" value="APP-0192"></div></div>
+ <div class="row"><div><label for="t-owner-email">owner-email</label><input id="t-owner-email" value="jane.doe@example.com"></div>
+ <div><label for="t-data-classification">data-classification</label><input id="t-data-classification" value="confidential"></div></div>
+ <div class="toggle"><button id="submit">Submit request</button><button class="alt" id="bad1">Try: make it public</button><button class="alt" id="bad2">Try: wrong region</button></div>
+</section>
+<section aria-labelledby="d" aria-live="polite"><h2 id="d">Policy decision</h2><div id="verdict"></div><div id="meta"></div></section>
+<section class="wide"><h2>Evidence ledger <button class="alt" id="verify" style="margin-left:12px">Verify chain</button> <span id="vmsg" class="hint"></span></h2>
+<table><thead><tr><th>Time (UTC)</th><th>Requester</th><th>Pattern</th><th>Cloud</th><th>Decision</th><th>Hash</th></tr></thead><tbody id="ledger"></tbody></table></section>
+</main>
+<script>
+let CAT; const $=id=>document.getElementById(id);
+const api=(p,b)=>fetch(p,b?{method:"POST",body:JSON.stringify(b)}:{}).then(r=>r.json());
+function prod(){return CAT.products.find(p=>p.id===$("product").value)}
+function buildForm(){const p=prod();$("params").innerHTML="";
+ for(const[n,s]of Object.entries(p.parameters)){
+  const d=document.createElement("div");d.innerHTML=`<label for="p-${n}">${n}${s.required?" *":""}</label>`;
+  let el;if(s.type==="enum"||s.type==="bool"){el=document.createElement("select");
+   (s.type==="bool"?[false,true]:s.values).forEach(v=>el.add(new Option(v,v)));el.value=s.default??(s.type==="enum"?s.values[0]:false);}
+  else{el=document.createElement("input");el.type=s.type==="int"?"number":"text";el.value=s.default??(n==="name"?"claims-archive-01":n==="region"?"us-east-1":"");}
+  el.id="p-"+n;el.dataset.type=s.type;el.oninput=el.onchange=evaluate;d.append(el);
+  if(s.pattern||s.min!==undefined)d.insertAdjacentHTML("beforeend",`<div class="hint">${s.pattern?"pattern "+s.pattern:"range "+s.min+" to "+s.max}</div>`);
+  $("params").append(d);}
+ evaluate();}
+function payload(){const parameters={};
+ for(const n of Object.keys(prod().parameters)){const el=$("p-"+n);let v=el.value;
+  if(el.dataset.type==="bool")v=v==="true";if(el.dataset.type==="int")v=parseInt(v,10);parameters[n]=v;}
+ const tags={};["cost-center","app-id","owner-email","data-classification"].forEach(t=>tags[t]=$("t-"+t).value);
+ return{requester:"portal.user",product:prod().id,cloud:$("cloud").value,parameters,tags};}
+async function evaluate(){const r=await api("/api/evaluate",payload());render(r);return r}
+function render(r){const label={ALLOW:"Approved to provision",DENY:"Denied",NEEDS_APPROVAL:"Needs human approval"}[r.decision];
+ $("verdict").innerHTML=`<div class="verdict ${r.decision}"><b>${label}</b>${r.violations.length?"<ul>"+r.violations.map(v=>`<li>${v}</li>`).join("")+"</ul>":"<div>All guardrails passed.</div>"}</div>`;
+ $("meta").innerHTML=r.decision==="ALLOW"||r.decision==="NEEDS_APPROVAL"?`<div class="hint">Controls this pattern evidences, pinned to version ${r.product_version}:</div><div class="chips">${r.controls.map(c=>`<span>${c}</span>`).join("")}</div>`:"";
+ $("submit").disabled=r.decision==="DENY"&&false;}
+async function loadLedger(){const rows=await api("/api/ledger");
+ $("ledger").innerHTML=rows.map(e=>`<tr><td>${e.ts}</td><td>${e.requester}</td><td>${e.product}</td><td>${e.cloud}</td><td>${e.decision}</td><td><code>${e.hash.slice(0,12)}</code></td></tr>`).join("")||`<tr><td colspan=6 class="hint">No requests yet. Submit one above.</td></tr>`;}
+$("submit").onclick=async()=>{const r=await api("/api/request",payload());render(r);loadLedger()};
+$("bad1").onclick=()=>{const e=$("p-public_access");if(e){e.value="true";evaluate()}};
+$("bad2").onclick=()=>{const e=$("p-region");if(e){e.value="ap-southeast-1";evaluate()}};
+$("verify").onclick=async()=>{const r=await api("/api/verify");$("vmsg").textContent=(r.ok?"Intact: ":"BROKEN: ")+r.message};
+$("product").onchange=$("cloud").onchange=()=>buildForm();
+api("/api/catalog").then(c=>{CAT=c;c.products.forEach(p=>$("product").add(new Option(`${p.name} (v${p.version}, ${p.lifecycle})`,p.id)));buildForm();loadLedger()});
+</script></body></html>

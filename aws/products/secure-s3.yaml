@@ -1,0 +1,48 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: "Approved pattern secure-object-storage v2.3.0 - private, CMK-encrypted, versioned, logged, TLS-only"
+Parameters:
+  BucketName:         {Type: String, AllowedPattern: "^[a-z0-9][a-z0-9-]{2,40}$"}
+  DataClassification: {Type: String, AllowedValues: [public, internal, confidential, restricted]}
+  RetentionDays:      {Type: Number, MinValue: 90, MaxValue: 3650, Default: 365}
+  LogBucketName:      {Type: String, Description: "Central access-log bucket owned by Security"}
+Resources:
+  Key:
+    Type: AWS::KMS::Key
+    Properties:
+      EnableKeyRotation: true
+      KeyPolicy:
+        Version: "2012-10-17"
+        Statement:
+          - {Sid: Root, Effect: Allow, Principal: {AWS: !Sub "arn:aws:iam::${AWS::AccountId}:root"}, Action: "kms:*", Resource: "*"}
+  Bucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    Properties:
+      BucketName: !Ref BucketName
+      PublicAccessBlockConfiguration: {BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true}
+      VersioningConfiguration: {Status: Enabled}
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - BucketKeyEnabled: true
+            ServerSideEncryptionByDefault: {SSEAlgorithm: "aws:kms", KMSMasterKeyID: !GetAtt Key.Arn}
+      LoggingConfiguration: {DestinationBucketName: !Ref LogBucketName, LogFilePrefix: !Sub "${BucketName}/"}
+      OwnershipControls: {Rules: [{ObjectOwnership: BucketOwnerEnforced}]}
+      LifecycleConfiguration:
+        Rules: [{Id: retention, Status: Enabled, NoncurrentVersionExpiration: {NoncurrentDays: !Ref RetentionDays}}]
+      Tags: [{Key: data-classification, Value: !Ref DataClassification}, {Key: catalog-product, Value: secure-object-storage}, {Key: catalog-version, Value: "2.3.0"}]
+  TlsOnly:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Bucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource: [!GetAtt Bucket.Arn, !Sub "${Bucket.Arn}/*"]
+            Condition: {Bool: {"aws:SecureTransport": "false"}}
+Outputs:
+  BucketArn: {Value: !GetAtt Bucket.Arn}
+  KeyArn:    {Value: !GetAtt Key.Arn}

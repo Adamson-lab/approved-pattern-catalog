@@ -1,0 +1,68 @@
+# SINGLE SOURCE OF TRUTH for every approved pattern, across all clouds.
+# Everything else (AWS Service Catalog, Azure Template Specs, GCP bundles,
+# the portal, the audit ledger, CI gates) is generated from or checked against this file.
+schema_version: 1
+
+guardrails:                       # global rules applied to EVERY request, every product
+  allowed_regions:
+    aws:   [us-east-1, us-east-2, us-gov-west-1, eu-west-1]
+    azure: [eastus, eastus2, usgovvirginia, westeurope]
+    gcp:   [us-east4, us-central1, europe-west1]
+  required_tags: [cost-center, data-classification, owner-email, app-id]
+  data_classifications: [public, internal, confidential, restricted]
+  forbidden_values:
+    public_access: [true]
+    encryption: [none, aws-managed-only]
+  max_monthly_cost_usd_without_approval: 5000
+
+products:
+  - id: secure-object-storage
+    name: Secure Object Storage
+    version: 2.3.0
+    owner: platform-storage@example.com
+    lifecycle: GA                  # draft | GA | deprecated | retired
+    description: Private, encrypted, versioned, access-logged object storage.
+    controls: [NIST-800-53:SC-28, NIST-800-53:AC-3, NIST-800-53:AU-2, PCI-DSS:3.5, SOX:ITGC-AC, FedRAMP-High:SC-28]
+    est_monthly_cost_usd: 40
+    parameters:
+      name:                {type: string, pattern: "^[a-z0-9][a-z0-9-]{2,40}$", required: true}
+      region:              {type: string, required: true}
+      data_classification: {type: enum, values: [public, internal, confidential, restricted], required: true}
+      public_access:       {type: bool, default: false}
+      encryption:          {type: enum, values: [customer-managed-kms, aws-managed-only, none], default: customer-managed-kms}
+      retention_days:      {type: int, min: 90, max: 3650, default: 365}
+    clouds:
+      aws:   {artifact: aws/products/secure-s3.yaml,                   engine: cloudformation, service: AWS Service Catalog}
+      azure: {artifact: azure/templatespecs/storage-secure.bicep,      engine: bicep,          service: Azure Template Specs}
+      gcp:   {artifact: gcp/modules/secure-bucket,                     engine: terraform,      service: GCP Service Catalog (Terraform solutions)}
+
+  - id: private-postgres
+    name: Private PostgreSQL Database
+    version: 1.8.1
+    owner: platform-data@example.com
+    lifecycle: GA
+    description: Multi-AZ PostgreSQL, no public endpoint, CMK encryption, PITR, audit logging.
+    controls: [NIST-800-53:SC-7, NIST-800-53:SC-28, NIST-800-53:CP-9, PCI-DSS:3.4, SOX:ITGC-CM]
+    est_monthly_cost_usd: 1450
+    parameters:
+      name:                {type: string, pattern: "^[a-z][a-z0-9-]{2,30}$", required: true}
+      region:              {type: string, required: true}
+      data_classification: {type: enum, values: [internal, confidential, restricted], required: true}
+      public_access:       {type: bool, default: false}
+      encryption:          {type: enum, values: [customer-managed-kms, aws-managed-only, none], default: customer-managed-kms}
+      instance_class:      {type: enum, values: [db.m6g.large, db.m6g.xlarge, db.r6g.xlarge, db.r6g.2xlarge], default: db.m6g.large}
+      backup_days:         {type: int, min: 7, max: 35, default: 14}
+    clouds:
+      aws:   {artifact: aws/products/private-rds-postgres.yaml, engine: cloudformation, service: AWS Service Catalog}
+
+  - id: legacy-open-bucket
+    name: Legacy Open Bucket (DO NOT USE)
+    version: 0.9.0
+    owner: platform-storage@example.com
+    lifecycle: retired
+    description: Retired in 2025. Kept in catalog so requests are explicitly denied and logged.
+    controls: []
+    est_monthly_cost_usd: 10
+    parameters:
+      name: {type: string, required: true}
+    clouds: {}

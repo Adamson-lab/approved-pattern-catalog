@@ -1,0 +1,41 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: "Approved pattern private-postgres v1.8.1 - Multi-AZ, private, CMK, PITR, deletion protection"
+Parameters:
+  DbName:             {Type: String, AllowedPattern: "^[a-z][a-z0-9-]{2,30}$"}
+  InstanceClass:      {Type: String, AllowedValues: [db.m6g.large, db.m6g.xlarge, db.r6g.xlarge, db.r6g.2xlarge], Default: db.m6g.large}
+  BackupDays:         {Type: Number, MinValue: 7, MaxValue: 35, Default: 14}
+  DataClassification: {Type: String, AllowedValues: [internal, confidential, restricted]}
+  PrivateSubnetIds:   {Type: "List<AWS::EC2::Subnet::Id>"}
+  VpcId:              {Type: "AWS::EC2::VPC::Id"}
+  AppSecurityGroupId: {Type: "AWS::EC2::SecurityGroup::Id"}
+Resources:
+  Key: {Type: AWS::KMS::Key, Properties: {EnableKeyRotation: true, KeyPolicy: {Version: "2012-10-17", Statement: [{Effect: Allow, Principal: {AWS: !Sub "arn:aws:iam::${AWS::AccountId}:root"}, Action: "kms:*", Resource: "*"}]}}}
+  SubnetGroup: {Type: AWS::RDS::DBSubnetGroup, Properties: {DBSubnetGroupDescription: private only, SubnetIds: !Ref PrivateSubnetIds}}
+  Sg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: postgres from app tier only
+      VpcId: !Ref VpcId
+      SecurityGroupIngress: [{IpProtocol: tcp, FromPort: 5432, ToPort: 5432, SourceSecurityGroupId: !Ref AppSecurityGroupId}]
+  Db:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Snapshot
+    Properties:
+      DBInstanceIdentifier: !Ref DbName
+      Engine: postgres
+      DBInstanceClass: !Ref InstanceClass
+      AllocatedStorage: 100
+      MultiAZ: true
+      PubliclyAccessible: false
+      StorageEncrypted: true
+      KmsKeyId: !Ref Key
+      BackupRetentionPeriod: !Ref BackupDays
+      DeletionProtection: true
+      EnableCloudwatchLogsExports: [postgresql, upgrade]
+      ManageMasterUserPassword: true
+      MasterUsername: dbadmin
+      DBSubnetGroupName: !Ref SubnetGroup
+      VPCSecurityGroups: [!Ref Sg]
+      Tags: [{Key: data-classification, Value: !Ref DataClassification}, {Key: catalog-product, Value: private-postgres}, {Key: catalog-version, Value: "1.8.1"}]
+Outputs:
+  Endpoint: {Value: !GetAtt Db.Endpoint.Address}

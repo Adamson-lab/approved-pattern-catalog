@@ -1,0 +1,34 @@
+name: catalog-ci
+on: [push, pull_request]
+permissions: { id-token: write, contents: read }
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt
+      - run: python -m engine.cli lint          # manifest + artifact existence + control mapping
+      - run: python -m pytest -q                # guardrail + ledger tests
+      - uses: open-policy-agent/setup-opa@v2
+      - run: opa test policy/rego -v
+      - run: pip install cfn-lint && cfn-lint aws/products/*.yaml
+      - uses: hashicorp/setup-terraform@v3
+      - run: |
+          for d in aws/terraform gcp/modules/secure-bucket gcp/org-policy; do
+            (cd $d && terraform init -backend=false -input=false && terraform validate)
+          done
+      - uses: aquasecurity/trivy-action@0.28.0
+        with: { scan-type: config, scan-ref: ., severity: "CRITICAL,HIGH", exit-code: "1" }
+  publish:
+    needs: verify
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production        # required reviewers = change-board sign-off
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with: { role-to-assume: "${{ vars.PUBLISH_ROLE_ARN }}", aws-region: us-east-1 }   # OIDC, no stored keys
+      - run: python -m engine.cli publish-plan aws
+      - run: cd aws/terraform && terraform init && terraform apply -auto-approve -var org_id=${{ vars.ORG_ID }} -var template_bucket=${{ vars.TEMPLATE_BUCKET }}

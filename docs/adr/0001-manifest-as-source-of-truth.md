@@ -1,0 +1,2 @@
+# ADR 0001: One manifest, many clouds
+**Status:** accepted. **Context:** AWS, Azure and GCP each have a different "catalog" primitive. Governing three catalogs by hand guarantees drift. **Decision:** `catalog/catalog.yaml` declares products, versions, owners, parameters, controls and per-cloud artifacts; CI refuses any change where an artifact is missing or a GA product lacks an owner or control mapping. **Consequences:** parameter schemas must be expressible across clouds (we accept least common denominator); cloud-specific extras live in the artifact, not the manifest.
