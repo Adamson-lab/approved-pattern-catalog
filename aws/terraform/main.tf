@@ -6,14 +6,14 @@ terraform {
 }
 provider "aws" { region = var.region }
 
-variable "region"          { default = "us-east-1" }
-variable "org_id"          { description = "AWS Organizations ID, e.g. o-abc123" }
+variable "region" { default = "us-east-1" }
+variable "org_id" { description = "AWS Organizations ID, e.g. o-abc123" }
 variable "template_bucket" { description = "Versioned bucket holding product templates" }
 variable "launch_role_name" { default = "SCLaunchRole" }
 
 locals {
   products = {
-    secure-object-storage = { file = "secure-s3.yaml",           version = "v2.3.0", desc = "Private, CMK-encrypted object storage" }
+    secure-object-storage = { file = "secure-s3.yaml", version = "v2.3.0", desc = "Private, CMK-encrypted object storage" }
     private-postgres      = { file = "private-rds-postgres.yaml", version = "v1.8.1", desc = "Multi-AZ private PostgreSQL" }
   }
 }
@@ -33,10 +33,10 @@ resource "aws_servicecatalog_portfolio" "approved" {
 }
 
 resource "aws_servicecatalog_product" "p" {
-  for_each = local.products
-  name     = each.key
-  owner    = "Platform Engineering"
-  type     = "CLOUD_FORMATION_TEMPLATE"
+  for_each    = local.products
+  name        = each.key
+  owner       = "Platform Engineering"
+  type        = "CLOUD_FORMATION_TEMPLATE"
   description = each.value.desc
   provisioning_artifact_parameters {
     name         = each.value.version
@@ -55,11 +55,11 @@ resource "aws_servicecatalog_product_portfolio_association" "a" {
 # TagOptions: the portfolio ENFORCES the tag taxonomy FinOps and Risk rely on
 resource "aws_servicecatalog_tag_option" "classification" {
   for_each = toset(["public", "internal", "confidential", "restricted"])
-  key = "data-classification"
-  value = each.key
+  key      = "data-classification"
+  value    = each.key
 }
 resource "aws_servicecatalog_tag_option_resource_association" "cls" {
-  for_each = aws_servicecatalog_tag_option.classification
+  for_each      = aws_servicecatalog_tag_option.classification
   resource_id   = aws_servicecatalog_portfolio.approved.id
   tag_option_id = each.value.id
 }
@@ -78,23 +78,23 @@ data "aws_caller_identity" "me" {}
 # Share to the entire AWS Organization
 resource "aws_servicecatalog_organizations_access" "enable" { enabled = true }
 resource "aws_servicecatalog_portfolio_share" "org" {
-  portfolio_id = aws_servicecatalog_portfolio.approved.id
-  type         = "ORGANIZATION"
-  principal_id = "arn:aws:organizations::${data.aws_caller_identity.me.account_id}:organization/${var.org_id}"
+  portfolio_id      = aws_servicecatalog_portfolio.approved.id
+  type              = "ORGANIZATION"
+  principal_id      = "arn:aws:organizations::${data.aws_caller_identity.me.account_id}:organization/${var.org_id}"
   share_tag_options = true
-  depends_on = [aws_servicecatalog_organizations_access.enable]
+  depends_on        = [aws_servicecatalog_organizations_access.enable]
 }
 
 # SCP applied to workload OUs: block direct creation of what the catalog covers.
 resource "aws_organizations_policy" "catalog_only" {
-  name    = "deny-direct-create-use-catalog"
-  type    = "SERVICE_CONTROL_POLICY"
+  name = "deny-direct-create-use-catalog"
+  type = "SERVICE_CONTROL_POLICY"
   content = jsonencode({
     Version = "2012-10-17"
     Statement = [{
-      Sid = "DenyDirectCreateUnlessViaCatalog", Effect = "Deny"
-      Action = ["s3:CreateBucket", "rds:CreateDBInstance", "rds:CreateDBCluster"]
-      Resource = "*"
+      Sid       = "DenyDirectCreateUnlessViaCatalog", Effect = "Deny"
+      Action    = ["s3:CreateBucket", "rds:CreateDBInstance", "rds:CreateDBCluster"]
+      Resource  = "*"
       Condition = { StringNotLike = { "aws:PrincipalArn" = ["arn:aws:iam::*:role/${var.launch_role_name}", "arn:aws:iam::*:role/BreakGlass*"] } }
     }]
   })
