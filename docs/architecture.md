@@ -55,9 +55,9 @@ sequenceDiagram
 ```mermaid
 stateDiagram-v2
   [*] --> draft: proposed by platform team
-  draft --> GA: Security + Risk + Architecture sign-off\ncontrols mapped, owner named
-  GA --> GA: minor/patch release (new immutable version)
-  GA --> deprecated: superseded; 90-day migration window
+  draft --> GA: Security, Risk and Architecture sign-off, controls mapped, owner named
+  GA --> GA: minor or patch release, new immutable version
+  GA --> deprecated: superseded, 90-day migration window
   deprecated --> retired: provisioning denied but logged
   retired --> [*]
 ```
